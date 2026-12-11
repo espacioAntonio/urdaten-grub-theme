@@ -63,6 +63,45 @@ has_command() {
   command -v $1 &> /dev/null #with "&>", all output will be redirected.
 }
 
+# Nombre del sistema (lsb_release puede no existir en Jetson)
+system_logo_name() {
+  if has_command lsb_release; then
+    lsb_release -i | cut -d ':' -f 2 | tr -d '[:space:]'
+  else
+    . /etc/os-release 2>/dev/null && echo "${NAME%% *}"
+  fi
+}
+
+# ImageMagick 6 (Ubuntu 24.04) = convert, ImageMagick 7 = magick
+im_convert() {
+  if has_command magick; then magick "$@"; else convert "$@"; fi
+}
+
+# Jetson (Orin Nano, etc.) arranca por UEFI + extlinux, no por GRUB
+check_grub_available() {
+  local is_jetson=false
+  if [[ -f /etc/nv_tegra_release ]] || grep -qai 'jetson\|tegra' /proc/device-tree/model 2>/dev/null; then
+    is_jetson=true
+  fi
+
+  if [[ ! -f /etc/default/grub ]] || ! { has_command update-grub || has_command grub-mkconfig; }; then
+    prompt -e "\n [ Error! ] -> GRUB no está instalado/activo en este sistema."
+    if $is_jetson; then
+      prompt -w " NVIDIA Jetson arranca con UEFI + /boot/extlinux/extlinux.conf (no con GRUB)."
+      prompt -w " Un tema de GRUB no se aplicará. Opciones:"
+      prompt -w "   - Para el splash de arranque usa el tema Plymouth (urdaten-ubuntu-theme)."
+      prompt -w "   - Para tener GRUB en Jetson: sudo apt install grub-efi-arm64 y configurarlo como"
+      prompt -w "     entrada UEFI (avanzado; haz respaldo antes). Luego vuelve a ejecutar este script."
+    else
+      prompt -w " Instala GRUB (apt install grub-efi-arm64 / grub-pc) y vuelve a ejecutar."
+    fi
+    exit 1
+  fi
+  if $is_jetson; then
+    prompt -w "Jetson detectada: el tema solo se verá si el firmware UEFI arranca GRUB.\n"
+  fi
+}
+
 copy_files() {
   case "$screen" in
     1080p)
@@ -129,7 +168,7 @@ copy_files() {
   if [[ -f "${REO_DIR}/background.jpg" ]]; then
     prompt -w "Using custom background.jpg as grub background image...\n"
     cp -a --no-preserve=ownership "${REO_DIR}/background.jpg" "${THEME_DIR}/background.jpg"
-    convert -auto-orient "${THEME_DIR}/background.jpg" "${THEME_DIR}/background.jpg"
+    im_convert "${THEME_DIR}/background.jpg" -auto-orient "${THEME_DIR}/background.jpg"
   fi
 }
 
@@ -144,6 +183,7 @@ install() {
 
   # Check for root access and proceed if it is present
   if [[ "$UID" -eq "$ROOT_UID" ]]; then
+    check_grub_available
     copy_files
 
     # Set theme
@@ -357,7 +397,7 @@ run_dialog() {
       case "$tui" in
         1) logoicon="Empty"       ;;
         2) logoicon="Default" ;;
-        3) logoicon="$(lsb_release -i | cut -d ' ' -f 2 | cut -d '	' -f 2)" ;;
+        3) logoicon="$(system_logo_name)" ;;
         *) operation_canceled ;;
      esac
 

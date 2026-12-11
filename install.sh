@@ -190,7 +190,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
           system)
-            logoicon="$(lsb_release -i | cut -d ' ' -f 2 | cut -d '	' -f 2)"
+            logoicon="$(system_logo_name)"
             shift
             ;;
           -*)
