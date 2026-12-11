@@ -1,0 +1,2 @@
+sudo ./install.sh -t forest -s 1080p -p window -i left -c dark -b
+
